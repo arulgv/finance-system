@@ -1,0 +1,5 @@
+"month","total_income","total_expense","planned_surplus","savings_rate_percent","daily_logged_spend","emi_load_percent","risk_flag"
+"2026-06","105000","115100","-10100","-9.62","0","83.33","HIGH"
+"2026-07","120000","110000","10000","8.33","0","72.92","CONTROLLED"
+"2026-08","120000","109000","11000","9.17","0","72.92","CONTROLLED"
+"2026-09","120000","109000","11000","9.17","0","72.92","CONTROLLED"

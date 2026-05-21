@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arul Finance Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-layer"></div>
+  <main class="wrap">
+    <header class="hero">
+      <p class="tag">Financial Stability Console</p>
+      <h1>Arul Family Money Control</h1>
+      <p class="subtitle">One-screen view of income, EMI pressure, surplus, and risk level.</p>
+      <div class="actions">
+        <button id="refreshBtn" type="button">Refresh Data</button>
+        <label class="upload">
+          <input id="csvFileInput" type="file" accept=".csv,text/csv" />
+          Upload CSV
+        </label>
+        <span id="statusText" aria-live="polite">Loading...</span>
+      </div>
+    </header>
+
+    <section class="kpis" id="kpiCards"></section>
+
+    <!-- Month Control -->
+    <section class="panel month-control-panel">
+      <div class="mc-grid">
+        <div class="mc-col">
+          <h2>This Month</h2>
+          <ul class="checklist" id="monthChecklist"></ul>
+        </div>
+        <div class="mc-col">
+          <h2>Bangalore Trips</h2>
+          <div class="trip-counter">
+            <div class="trip-display">
+              <span id="tripCount">0</span>
+              <span class="trip-of">/ 2 this month</span>
+            </div>
+            <div class="trip-btns">
+              <button id="tripAddBtn" type="button">+ Trip</button>
+              <button id="tripResetBtn" class="secondary" type="button">Reset</button>
+            </div>
+            <p class="trip-spend">Bangalore spend this month: <strong id="tripSpend">Rs 0</strong></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel mobile-panel">
+      <h2>Quick Expense Entry</h2>
+      <p class="subtitle">Use this on mobile instead of editing CSV manually.</p>
+      <form id="quickExpenseForm" class="quick-form">
+        <label>
+          Date
+          <input id="expenseDate" type="date" required />
+        </label>
+        <label>
+          City
+          <select id="expenseCity" required>
+            <option value="Erode">Erode</option>
+            <option value="Bangalore">Bangalore</option>
+            <option value="Thiruvarur">Thiruvarur</option>
+          </select>
+        </label>
+        <label>
+          Category
+          <select id="expenseCategory" required>
+            <option value="Grocery">Grocery</option>
+            <option value="Travel">Travel</option>
+            <option value="Food">Food</option>
+            <option value="Alcohol">Alcohol</option>
+            <option value="Smoking">Smoking</option>
+            <option value="Land">Land</option>
+            <option value="Employee Salary">Employee Salary</option>
+            <option value="Misc">Misc</option>
+          </select>
+        </label>
+        <label>
+          Amount
+          <input id="expenseAmount" type="number" min="1" step="1" required placeholder="Enter rupees" />
+        </label>
+        <label>
+          Payment
+          <select id="expensePaymentMode">
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Card">Card</option>
+          </select>
+        </label>
+        <label>
+          Need
+          <select id="expenseNeedType">
+            <option value="Necessary">Necessary</option>
+            <option value="Optional">Optional</option>
+          </select>
+        </label>
+        <label class="full">
+          Note
+          <input id="expenseNote" type="text" maxlength="80" placeholder="Optional note" />
+        </label>
+        <button id="addExpenseBtn" type="submit">Add Expense</button>
+      </form>
+
+      <div class="mini-kpis">
+        <article class="mini-card">
+          <h3>Today</h3>
+          <p id="todaySpend">Rs 0</p>
+        </article>
+        <article class="mini-card">
+          <h3>This Month</h3>
+          <p id="monthSpend">Rs 0</p>
+        </article>
+      </div>
+
+      <div class="actions mobile-actions">
+        <button id="downloadExpensesBtn" type="button">Download Expense CSV</button>
+        <label class="upload">
+          <input id="expenseCsvInput" type="file" accept=".csv,text/csv" />
+          Import Expense CSV
+        </label>
+      </div>
+
+      <div class="table-wrap recent-wrap">
+        <table id="recentExpenseTable">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>City</th>
+              <th>Category</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel insights-panel">
+      <h2>Spending Insights</h2>
+
+      <div class="tab-bar" role="tablist">
+        <button class="tab-btn active" role="tab" data-tab="filters">Filters</button>
+        <button class="tab-btn" role="tab" data-tab="breakdown">Breakdown</button>
+        <button class="tab-btn" role="tab" data-tab="trend">Trend</button>
+        <button class="tab-btn" role="tab" data-tab="budgets">Budgets</button>
+      </div>
+
+      <div class="tab-pane active" id="tab-filters">
+        <div class="filters">
+          <label>
+            Range
+            <select id="presetRange">
+              <option value="last7">Last 7 days</option>
+              <option value="last10" selected>Last 10 days</option>
+              <option value="last30">Last 30 days</option>
+              <option value="last60">Last 60 days</option>
+              <option value="thisMonth">This month</option>
+              <option value="lastMonth">Last month</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          <label>
+            From
+            <input id="filterFromDate" type="date" />
+          </label>
+          <label>
+            To
+            <input id="filterToDate" type="date" />
+          </label>
+          <label>
+            Category
+            <select id="filterCategory">
+              <option value="ALL">All</option>
+            </select>
+          </label>
+          <label>
+            City
+            <select id="filterCity">
+              <option value="ALL">All</option>
+            </select>
+          </label>
+          <button id="applyFiltersBtn" type="button">Apply Filters</button>
+          <button id="resetFiltersBtn" class="secondary" type="button">Reset</button>
+        </div>
+        <div class="mini-kpis insight-kpis">
+          <article class="mini-card">
+            <h3>Total</h3>
+            <p id="insightTotal">Rs 0</p>
+          </article>
+          <article class="mini-card">
+            <h3>Avg / Day</h3>
+            <p id="insightAvgDay">Rs 0</p>
+          </article>
+          <article class="mini-card full">
+            <h3>Top Category</h3>
+            <p id="insightTopCategory">-</p>
+          </article>
+          <article class="mini-card full">
+            <h3>Top City</h3>
+            <p id="insightTopCity">-</p>
+          </article>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tab-breakdown">
+        <div class="table-wrap">
+          <table id="categoryBreakdownTable">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Amount</th>
+                <th>Share</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tab-trend">
+        <div id="dailyTrendBars" class="bars"></div>
+      </div>
+
+      <div class="tab-pane" id="tab-budgets">
+        <div class="budget-entry">
+          <label>
+            Category
+            <select id="budgetCategory"></select>
+          </label>
+          <label>
+            Monthly Limit
+            <input id="budgetAmount" type="number" min="1" step="1" placeholder="Enter rupees" />
+          </label>
+          <button id="saveBudgetBtn" type="button">Save Budget</button>
+        </div>
+        <div class="budget-cards" id="budgetCards"></div>
+      </div>
+    </section>
+
+    <!-- Financial Tools -->
+    <section class="panel">
+      <h2>Financial Tools</h2>
+      <div class="tab-bar" role="tablist">
+        <button class="tab-btn active" role="tab" data-tab="savings">Savings Goal</button>
+        <button class="tab-btn" role="tab" data-tab="emicalc">EMI Calculator</button>
+      </div>
+
+      <div class="tab-pane active" id="tab-savings">
+        <p class="subtitle">See when you reach each emergency fund milestone.</p>
+        <div class="tools-form">
+          <label>Current Savings (Rs)<input id="savCurrentAmt" type="number" min="0" step="500" value="5000" /></label>
+          <label>Saving Per Month (Rs)<input id="savMonthly" type="number" min="0" step="500" value="10000" /></label>
+        </div>
+        <div id="savProjection" class="sav-projection"></div>
+      </div>
+
+      <div class="tab-pane" id="tab-emicalc">
+        <p class="subtitle">Calculate monthly EMI for any new or existing loan.</p>
+        <div class="tools-form">
+          <label>Loan Amount (Rs)<input id="calcPrincipal" type="number" min="1000" step="1000" placeholder="e.g. 500000" /></label>
+          <label>Interest Rate % / year<input id="calcRate" type="number" min="0.1" step="0.1" placeholder="e.g. 12.5" /></label>
+          <label>Tenure (months)<input id="calcTenure" type="number" min="1" step="1" placeholder="e.g. 48" /></label>
+        </div>
+        <button id="calcEmiBtn" type="button">Calculate EMI</button>
+        <div id="emiCalcResult" class="emi-result" hidden></div>
+      </div>
+    </section>
+
+    <section class="panel loans-panel">
+      <h2>My Loans</h2>
+
+      <!-- Summary bar -->
+      <div class="loan-summary" id="loanSummary"></div>
+
+      <!-- Loan cards -->
+      <div class="loan-cards" id="loanCards"></div>
+
+      <!-- Edit loan drawer -->
+      <div class="loan-drawer" id="loanDrawer" hidden>
+        <h3 id="drawerTitle">Edit Loan</h3>
+        <input id="drawerLoanId" type="hidden" />
+        <div class="drawer-grid">
+          <label>Loan Name<input id="drawerName" type="text" /></label>
+          <label>Current Outstanding (Rs)<input id="drawerOutstanding" type="number" min="0" step="1000" /></label>
+          <label>Monthly EMI (Rs)<input id="drawerEmi" type="number" min="0" step="100" /></label>
+          <label>End Month (YYYY-MM)<input id="drawerEnd" type="month" /></label>
+          <label>Interest Rate % (optional)<input id="drawerRate" type="number" min="0" step="0.1" placeholder="e.g. 12.5" /></label>
+        </div>
+        <div class="drawer-actions">
+          <button id="drawerSaveBtn" type="button">Save</button>
+          <button id="drawerCancelBtn" class="secondary" type="button">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Prepayment calculator -->
+      <div class="prepay-box">
+        <h3 class="subhead">Prepayment Calculator</h3>
+        <p class="subtitle">See how many months you save by paying extra on any loan.</p>
+        <div class="prepay-form">
+          <label>Loan<select id="prepayLoan"></select></label>
+          <label>Extra Amount (Rs)<input id="prepayAmount" type="number" min="1" step="500" placeholder="e.g. 5000" /></label>
+          <button id="calcPrepayBtn" type="button">Calculate</button>
+        </div>
+        <div id="prepayResult" class="prepay-result" hidden></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Monthly Snapshot</h2>
+      <div class="table-wrap">
+        <table id="monthTable">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th>Income</th>
+              <th>Expense</th>
+              <th>Surplus</th>
+              <th>Savings %</th>
+              <th>EMI Load %</th>
+              <th>Risk</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Surplus Trend</h2>
+      <div id="bars" class="bars"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

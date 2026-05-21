@@ -1,0 +1,5 @@
+loan_name,principal_outstanding,monthly_emi,end_month,interest_rate,current_status,next_action,notes
+gold_loan,2500000,50000,2029-12,UNKNOWN,ACTIVE,Collect exact rate and lender statement,High priority do not miss EMI
+hdfc_loan,UNKNOWN,22000,2029-12,UNKNOWN,ACTIVE,Collect sanction letter and amortization,Confirm loan type and outstanding
+car_loan,400000,12500,2029-12,UNKNOWN,ACTIVE,Collect exact outstanding from app/bank,Approx outstanding given by user
+ac_emi,UNKNOWN,3000,2027-03,UNKNOWN,ACTIVE,Finish in 10 months then redirect 3000 to emergency fund,Do not preclose before buffer unless penalty-free

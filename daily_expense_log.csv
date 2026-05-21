@@ -1,0 +1,4 @@
+date,city,category,amount,payment_mode,necessary_or_optional,trigger,notes
+2026-05-20,Erode,Grocery,0,UPI,Necessary,,
+2026-05-20,Bangalore,Alcohol,0,Cash,Optional,Work stress,
+2026-05-20,Bangalore,Smoking,0,Cash,Optional,After drink,
