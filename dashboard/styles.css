@@ -340,11 +340,9 @@ body {
 .inc-desc { font-size: 0.78rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inc-date { font-size: 0.74rem; color: var(--ink-soft); }
 .inc-amt { font-size: 0.95rem; font-weight: 700; color: var(--good); flex-shrink: 0; }
-.income-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
+.income-form { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
 .inc-row { display: flex; gap: 8px; align-items: center; }
-.inc-row .fsel { flex: 1; }
-.inc-row .field { flex: 1; }
-.inc-row .btn { flex-shrink: 0; }
+.inc-field { flex: 1; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r); font-size: 0.9rem; color: var(--ink); background: var(--surface); box-sizing: border-box; appearance: none; -webkit-appearance: none; }
 .trip-num { font-size: 2.2rem; font-weight: 800; color: var(--accent); line-height: 1; }
 .trip-lbl { font-size: 0.86rem; color: var(--ink-soft); }
 .trip-spend { font-size: 0.8rem; color: var(--warn); font-weight: 600; background: #fef9c3; padding: 3px 10px; border-radius: 20px; }

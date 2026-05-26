@@ -160,7 +160,7 @@
         <div id="incomeList" class="income-list"></div>
         <div class="income-form">
           <div class="inc-row">
-            <select id="incSrc" class="fsel">
+            <select id="incSrc" class="fsel inc-field">
               <option value="">Select Source</option>
               <option value="Salary">💼 Salary</option>
               <option value="Wife Salary">👩‍💼 Wife Salary</option>
@@ -168,13 +168,16 @@
               <option value="Export">📦 Export</option>
               <option value="Others">➕ Others</option>
             </select>
-            <input id="incDate" type="date" class="field" />
+            <input id="incDate" type="date" class="fsel inc-field" />
           </div>
-          <input id="incDesc" type="text" class="field" placeholder="Describe (e.g. paddy sale, client name)" style="display:none" />
-          <div class="inc-row">
-            <input id="incAmt" type="number" class="field" placeholder="Amount (₹)" inputmode="numeric" />
-            <button id="incAddBtn" class="btn primary">Add</button>
+          <div class="inc-row" id="incDescRow" style="display:none">
+            <input id="incDesc" type="text" class="fsel inc-field" placeholder="Describe (e.g. paddy sale, client name)" />
+            <input id="incAmt" type="number" class="fsel inc-field" placeholder="Amount (₹)" inputmode="numeric" />
           </div>
+          <div class="inc-row" id="incAmtRow">
+            <input id="incAmtOnly" type="number" class="fsel inc-field" placeholder="Amount (₹)" inputmode="numeric" />
+          </div>
+          <button id="incAddBtn" class="btn primary full">Add Income</button>
         </div>
       </div>
       <div class="card"><h3>Monthly Checklist</h3><div id="checklist" class="checklist"></div></div>

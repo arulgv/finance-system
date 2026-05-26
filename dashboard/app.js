@@ -397,16 +397,21 @@ function initMorePage() {
   ge("incDate").value=todayIso();
   ge("incSrc").addEventListener("change",function(){
     var needsDesc=["Agri","Export","Others"].indexOf(ge("incSrc").value)>-1;
-    ge("incDesc").style.display=needsDesc?"block":"none";
-    if(!needsDesc)ge("incDesc").value="";
+    ge("incDescRow").style.display=needsDesc?"flex":"none";
+    ge("incAmtRow").style.display=needsDesc?"none":"flex";
+    if(!needsDesc){ge("incDesc").value="";ge("incAmt").value="";}
+    else ge("incAmtOnly").value="";
   });
   ge("incAddBtn").addEventListener("click",function(){
-    var src=ge("incSrc").value, amt=Number(ge("incAmt").value);
+    var src=ge("incSrc").value;
     if(!src){toast("Select an income source");return;}
+    var needsDesc=["Agri","Export","Others"].indexOf(src)>-1;
+    var amt=Number(needsDesc?ge("incAmt").value:ge("incAmtOnly").value);
     if(!amt){toast("Enter amount");return;}
-    var desc=ge("incDesc").value.trim(), date=ge("incDate").value||todayIso();
+    var desc=needsDesc?ge("incDesc").value.trim():"", date=ge("incDate").value||todayIso();
     var entries=loadIncome();entries.push({source:src,amount:amt,desc:desc,date:date});saveIncome(entries);
-    ge("incSrc").value="";ge("incAmt").value="";ge("incDesc").value="";ge("incDesc").style.display="none";ge("incDate").value=todayIso();
+    ge("incSrc").value="";ge("incAmt").value="";ge("incAmtOnly").value="";ge("incDesc").value="";
+    ge("incDescRow").style.display="none";ge("incAmtRow").style.display="flex";ge("incDate").value=todayIso();
     renderIncome();renderHome();toast("Income added");
   });
   ge("tripAddBtn").addEventListener("click",function(){var t=loadTrips(),m=monthKey();if(t.month!==m)t={month:m,count:0};t.count++;saveTrips(t);renderTripCounter();toast("Trip added. Total: "+t.count+" this month");});
