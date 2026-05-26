@@ -96,7 +96,7 @@ function onPageEnter(page) {
   if (page==="add") { ge("expDate").value=todayIso(); renderTodayList(); }
   if (page==="insights") renderInsights();
   if (page==="loans") renderLoans();
-  if (page==="more") { renderChecklist(); renderTripCounter(); renderSnapshot(); }
+  if (page==="more") { renderChecklist(); renderTripCounter(); renderSnapshot(); renderIncome(); }
 }
 
 /* EXPENSE DATA */
@@ -114,7 +114,8 @@ function renderHome() {
   var rows=loadExpenses(), t=todayIso(), mon=monthKey();
   var todayAmt=rows.filter(function(r){return r.date===t;}).reduce(function(s,r){return s+Number(r.amount);},0);
   var monAmt=rows.filter(function(r){return String(r.date).startsWith(mon);}).reduce(function(s,r){return s+Number(r.amount);},0);
-  var surplus=83000-monAmt;
+  var monthlyIncome=totalIncome()||83000; // uses dynamic income; falls back to 83000 if none added
+  var surplus=monthlyIncome-monAmt;
   ge("kpiToday").textContent=inr(todayAmt);
   ge("kpiMonth").textContent=inr(monAmt);
   ge("kpiSurplus").textContent=inr(Math.abs(surplus));
@@ -363,7 +364,38 @@ function renderTripCounter() {
   ge("tripSpend").textContent=inr(trips.count*5000)+" est.";
 }
 
+/* INCOME */
+function loadIncome(){
+  var mon=monthKey();
+  try{var d=JSON.parse(localStorage.getItem("arul_income_v1")||"{}");return d[mon]||[];}catch(e){return[];}
+}
+function saveIncome(entries){
+  var mon=monthKey();
+  try{var d=JSON.parse(localStorage.getItem("arul_income_v1")||"{}");d[mon]=entries;localStorage.setItem("arul_income_v1",JSON.stringify(d));}catch(e){}
+}
+function totalIncome(){return loadIncome().reduce(function(s,r){return s+Number(r.amount);},0);}
+function renderIncome(){
+  var entries=loadIncome();
+  var total=entries.reduce(function(s,r){return s+Number(r.amount);},0);
+  ge("incomeList").innerHTML=entries.length?entries.map(function(r,i){
+    return "<div class='income-item'><span class='inc-src'>"+r.source+"</span><span class='inc-amt'>"+inr(r.amount)+"</span><button class='btn xs outline inc-del' data-i='"+i+"'>×</button></div>";
+  }).join("")+"<div class='income-total'>Total: <strong>"+inr(total)+"</strong></div>":
+  "<div class='empty-state'>No income added for this month yet.</div>";
+  ge("incomeList").querySelectorAll(".inc-del").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var entries=loadIncome();entries.splice(Number(btn.dataset.i),1);saveIncome(entries);renderIncome();renderHome();
+    });
+  });
+}
+
 function initMorePage() {
+  ge("incAddBtn").addEventListener("click",function(){
+    var src=ge("incSrc").value.trim(), amt=Number(ge("incAmt").value);
+    if(!src||!amt){toast("Enter source and amount");return;}
+    var entries=loadIncome();entries.push({source:src,amount:amt});saveIncome(entries);
+    ge("incSrc").value="";ge("incAmt").value="";
+    renderIncome();renderHome();toast("Income added");
+  });
   ge("tripAddBtn").addEventListener("click",function(){var t=loadTrips(),m=monthKey();if(t.month!==m)t={month:m,count:0};t.count++;saveTrips(t);renderTripCounter();toast("Trip added. Total: "+t.count+" this month");});
   ge("tripResetBtn").addEventListener("click",function(){var t=loadTrips();t.count=0;saveTrips(t);renderTripCounter();toast("Trip count reset");});
   ge("exportCsvBtn").addEventListener("click",function(){

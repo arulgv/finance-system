@@ -328,6 +328,12 @@ body {
 .cl-item span { font-size: 0.86rem; font-weight: 500; }
 
 .trip-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.income-list { display: flex; flex-direction: column; gap: 6px; }
+.income-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--bg); border-radius: var(--r); }
+.inc-src { flex: 1; font-size: 0.9rem; font-weight: 500; color: var(--ink); }
+.inc-amt { font-size: 0.9rem; font-weight: 700; color: var(--good); }
+.income-total { padding: 8px 10px; font-size: 0.85rem; color: var(--ink-soft); border-top: 1px solid var(--border); margin-top: 4px; }
 .trip-num { font-size: 2.2rem; font-weight: 800; color: var(--accent); line-height: 1; }
 .trip-lbl { font-size: 0.86rem; color: var(--ink-soft); }
 .trip-spend { font-size: 0.8rem; color: var(--warn); font-weight: 600; background: #fef9c3; padding: 3px 10px; border-radius: 20px; }
