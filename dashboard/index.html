@@ -152,14 +152,30 @@
 
     <!-- MORE -->
     <section id="page-more" class="page">
-      <div class="card">
-        <h3>This Month's Income</h3>
-        <div id="incomeList" class="income-list"></div>
-        <div class="row2" style="margin-top:10px">
-          <input id="incSrc" type="text" class="field" placeholder="Source (e.g. Salary)" />
-          <input id="incAmt" type="number" class="field" placeholder="Amount" inputmode="numeric" />
+      <div class="card income-card">
+        <div class="income-card-header">
+          <h3>This Month's Income</h3>
+          <span id="incomeTotalBadge" class="income-badge">₹0</span>
         </div>
-        <button id="incAddBtn" class="btn primary full" style="margin-top:8px">Add Income</button>
+        <div id="incomeList" class="income-list"></div>
+        <div class="income-form">
+          <div class="inc-row">
+            <select id="incSrc" class="fsel">
+              <option value="">Select Source</option>
+              <option value="Salary">💼 Salary</option>
+              <option value="Wife Salary">👩‍💼 Wife Salary</option>
+              <option value="Agri">🌾 Agri</option>
+              <option value="Export">📦 Export</option>
+              <option value="Others">➕ Others</option>
+            </select>
+            <input id="incDate" type="date" class="field" />
+          </div>
+          <input id="incDesc" type="text" class="field" placeholder="Describe (e.g. paddy sale, client name)" style="display:none" />
+          <div class="inc-row">
+            <input id="incAmt" type="number" class="field" placeholder="Amount (₹)" inputmode="numeric" />
+            <button id="incAddBtn" class="btn primary">Add</button>
+          </div>
+        </div>
       </div>
       <div class="card"><h3>Monthly Checklist</h3><div id="checklist" class="checklist"></div></div>
       <div class="card">

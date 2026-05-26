@@ -329,11 +329,22 @@ body {
 
 .trip-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-.income-list { display: flex; flex-direction: column; gap: 6px; }
-.income-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--bg); border-radius: var(--r); }
-.inc-src { flex: 1; font-size: 0.9rem; font-weight: 500; color: var(--ink); }
-.inc-amt { font-size: 0.9rem; font-weight: 700; color: var(--good); }
-.income-total { padding: 8px 10px; font-size: 0.85rem; color: var(--ink-soft); border-top: 1px solid var(--border); margin-top: 4px; }
+.income-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.income-card-header h3 { margin: 0; }
+.income-badge { background: var(--accent); color: #fff; font-size: 0.82rem; font-weight: 700; padding: 3px 12px; border-radius: 20px; }
+.income-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.income-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--bg); border-radius: var(--r); border: 1px solid var(--border); }
+.inc-icon { font-size: 1.3rem; flex-shrink: 0; }
+.inc-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inc-src { font-size: 0.88rem; font-weight: 600; color: var(--ink); }
+.inc-desc { font-size: 0.78rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inc-date { font-size: 0.74rem; color: var(--ink-soft); }
+.inc-amt { font-size: 0.95rem; font-weight: 700; color: var(--good); flex-shrink: 0; }
+.income-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
+.inc-row { display: flex; gap: 8px; align-items: center; }
+.inc-row .fsel { flex: 1; }
+.inc-row .field { flex: 1; }
+.inc-row .btn { flex-shrink: 0; }
 .trip-num { font-size: 2.2rem; font-weight: 800; color: var(--accent); line-height: 1; }
 .trip-lbl { font-size: 0.86rem; color: var(--ink-soft); }
 .trip-spend { font-size: 0.8rem; color: var(--warn); font-weight: 600; background: #fef9c3; padding: 3px 10px; border-radius: 20px; }
