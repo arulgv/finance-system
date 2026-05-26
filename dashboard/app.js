@@ -1,1047 +1,507 @@
-const statusText = document.getElementById('statusText');
-const kpiCards = document.getElementById('kpiCards');
-const monthTableBody = document.querySelector('#monthTable tbody');
-const bars = document.getElementById('bars');
-const refreshBtn = document.getElementById('refreshBtn');
-const csvFileInput = document.getElementById('csvFileInput');
-const quickExpenseForm = document.getElementById('quickExpenseForm');
-const expenseDate = document.getElementById('expenseDate');
-const expenseCity = document.getElementById('expenseCity');
-const expenseCategory = document.getElementById('expenseCategory');
-const expenseAmount = document.getElementById('expenseAmount');
-const expensePaymentMode = document.getElementById('expensePaymentMode');
-const expenseNeedType = document.getElementById('expenseNeedType');
-const expenseNote = document.getElementById('expenseNote');
-const todaySpend = document.getElementById('todaySpend');
-const monthSpend = document.getElementById('monthSpend');
-const recentExpenseTableBody = document.querySelector('#recentExpenseTable tbody');
-const downloadExpensesBtn = document.getElementById('downloadExpensesBtn');
-const expenseCsvInput = document.getElementById('expenseCsvInput');
-const presetRange = document.getElementById('presetRange');
-const filterFromDate = document.getElementById('filterFromDate');
-const filterToDate = document.getElementById('filterToDate');
-const filterCategory = document.getElementById('filterCategory');
-const filterCity = document.getElementById('filterCity');
-const applyFiltersBtn = document.getElementById('applyFiltersBtn');
-const resetFiltersBtn = document.getElementById('resetFiltersBtn');
-const insightTotal = document.getElementById('insightTotal');
-const insightAvgDay = document.getElementById('insightAvgDay');
-const insightTopCategory = document.getElementById('insightTopCategory');
-const insightTopCity = document.getElementById('insightTopCity');
-const categoryBreakdownBody = document.querySelector('#categoryBreakdownTable tbody');
-const dailyTrendBars = document.getElementById('dailyTrendBars');
-const budgetCategory = document.getElementById('budgetCategory');
-const budgetAmount = document.getElementById('budgetAmount');
-const saveBudgetBtn = document.getElementById('saveBudgetBtn');
-const budgetCards = document.getElementById('budgetCards');
+﻿"use strict";
 
-const expenseStorageKey = 'arul_expense_entries_v1';
-const budgetStorageKey = 'arul_category_budgets_v1';
-const defaultCategories = ['Grocery', 'Travel', 'Food', 'Alcohol', 'Smoking', 'Land', 'Employee Salary', 'Misc'];
+/* STORAGE KEYS */
+var EXPENSE_KEY   = "arul_expense_entries_v1";
+var BUDGET_KEY    = "arul_category_budgets_v1";
+var LOAN_KEY      = "arul_loans_v2";
+var CHECKLIST_KEY = "arul_checklist_v1";
+var TRIP_KEY      = "arul_trips_v1";
+
+var CAT_ICON = {
+  Grocery:"🛒", Petrol:"⛽", Travel:"🚌", Food:"🍽️",
+  Alcohol:"🍺", Smoking:"🚬", Land:"🌾", "Employee Salary":"👷",
+  Medical:"💊", School:"📚", Rent:"🏠", Misc:"📦"
+};
+
+var CHECKLIST_ITEMS = [
+  { id:"salary",   label:"Arul salary credited" },
+  { id:"wife_sal", label:"Wife salary credited" },
+  { id:"emi_gold", label:"Gold EMI paid" },
+  { id:"emi_hdfc", label:"HDFC Home EMI paid" },
+  { id:"emi_car",  label:"Car EMI paid" },
+  { id:"emi_ac",   label:"AC EMI paid" }
+];
+
+var PAGE_TITLES = { home:"Home", add:"Add Expense", insights:"Insights", loans:"Loans", more:"More" };
+
+/* UTILITIES */
+function ge(id) { return document.getElementById(id); }
+function qa(sel) { return document.querySelectorAll(sel); }
+
+var toastTimer;
+function toast(msg, dur) {
+  dur = dur || 2800;
+  var el = ge("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function() { el.classList.remove("show"); }, dur);
+}
+
+function inr(n) {
+  return "Rs." + new Intl.NumberFormat("en-IN", { maximumFractionDigits:0 }).format(Number(n)||0);
+}
+
+function todayIso() { return new Date().toISOString().slice(0,10); }
+function monthKey() { return todayIso().slice(0,7); }
+
+function parseLocalDate(s) {
+  if (!s) return "";
+  s = s.trim();
+  var m1 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (m1) return m1[3]+"-"+m1[2].padStart(2,"0")+"-"+m1[1].padStart(2,"0");
+  var m2 = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m2) return s.slice(0,10);
+  var months={jan:"01",feb:"02",mar:"03",apr:"04",may:"05",jun:"06",jul:"07",aug:"08",sep:"09",oct:"10",nov:"11",dec:"12"};
+  var m3 = s.match(/(\d{1,2})[\s\-]([A-Za-z]{3})[\s\-](\d{2,4})/);
+  if (m3) { var yr=m3[3].length===2?"20"+m3[3]:m3[3]; return yr+"-"+(months[m3[2].toLowerCase()]||"01")+"-"+m3[1].padStart(2,"0"); }
+  return "";
+}
 
 function parseCsv(text) {
-  const lines = text.trim().split(/\r?\n/);
-  const headers = lines[0].split(',');
-  return lines.slice(1).map((line) => {
-    const cols = line.split(',');
-    const row = {};
-    headers.forEach((h, i) => {
-      row[h] = cols[i] ?? '';
-    });
+  var lines = text.trim().split(/\r?\n/);
+  if (lines.length < 2) return [];
+  var headers = lines[0].split(",").map(function(h){ return h.replace(/^"|"$/g,"").trim(); });
+  return lines.slice(1).map(function(line) {
+    var cols=[],cur="",inQ=false;
+    for (var i=0;i<line.length+1;i++) {
+      var ch=i<line.length?line[i]:","
+      if(ch==='"'){inQ=!inQ;}else if(ch===","&&!inQ){cols.push(cur.trim());cur="";}else cur+=ch;
+    }
+    var row={};
+    headers.forEach(function(h,i){ row[h]=(cols[i]||"").replace(/^"|"$/g,"").trim(); });
     return row;
   });
 }
 
-function csvEscape(value) {
-  const v = String(value ?? '');
-  if (v.includes(',') || v.includes('"') || v.includes('\n')) {
-    return `"${v.replace(/"/g, '""')}"`;
-  }
+function csvEscape(v) {
+  v = String(v||"");
+  if (v.includes(",") || v.includes('"') || v.includes("\n")) return '"'+v.replace(/"/g,'""')+'"';
   return v;
 }
 
-function getTodayIsoDate() {
-  const d = new Date();
-  const month = `${d.getMonth() + 1}`.padStart(2, '0');
-  const day = `${d.getDate()}`.padStart(2, '0');
-  return `${d.getFullYear()}-${month}-${day}`;
+/* NAVIGATION */
+function navigateTo(page) {
+  qa(".page").forEach(function(p){ p.classList.remove("active"); });
+  qa(".nav-btn").forEach(function(b){ b.classList.remove("active"); });
+  ge("page-"+page).classList.add("active");
+  document.querySelector(".nav-btn[data-page='"+page+"']").classList.add("active");
+  ge("pageTitle").textContent = PAGE_TITLES[page]||page;
+  window.currentPage = page;
+  onPageEnter(page);
 }
 
-function dateFromIso(iso) {
-  const [y, m, d] = String(iso).split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
+function onPageEnter(page) {
+  if (page==="home") renderHome();
+  if (page==="add") { ge("expDate").value=todayIso(); renderTodayList(); }
+  if (page==="insights") renderInsights();
+  if (page==="loans") renderLoans();
+  if (page==="more") { renderChecklist(); renderTripCounter(); renderSnapshot(); }
 }
 
-function isoFromDate(d) {
-  const month = `${d.getMonth() + 1}`.padStart(2, '0');
-  const day = `${d.getDate()}`.padStart(2, '0');
-  return `${d.getFullYear()}-${month}-${day}`;
+/* EXPENSE DATA */
+function loadExpenses() { try{ return JSON.parse(localStorage.getItem(EXPENSE_KEY))||[]; }catch(e){ return []; } }
+function saveExpenses(r) { localStorage.setItem(EXPENSE_KEY,JSON.stringify(r)); }
+
+function txnHtml(r) {
+  var icon=CAT_ICON[r.category]||"📦";
+  var note=r.notes?" · "+r.notes:"";
+  return "<div class='txn-item'><div class='txn-icon'>"+icon+"</div><div class='txn-info'><div class='txn-name'>"+r.category+note+"</div><div class='txn-meta'>"+r.date+" · "+(r.city||"")+" · "+(r.payment_mode||"")+"</div></div><div class='txn-amt'>−"+inr(r.amount)+"</div></div>";
 }
 
-function addDays(iso, delta) {
-  const d = dateFromIso(iso);
-  d.setDate(d.getDate() + delta);
-  return isoFromDate(d);
+/* HOME PAGE */
+function renderHome() {
+  var rows=loadExpenses(), t=todayIso(), mon=monthKey();
+  var todayAmt=rows.filter(function(r){return r.date===t;}).reduce(function(s,r){return s+Number(r.amount);},0);
+  var monAmt=rows.filter(function(r){return String(r.date).startsWith(mon);}).reduce(function(s,r){return s+Number(r.amount);},0);
+  var surplus=83000-monAmt;
+  ge("kpiToday").textContent=inr(todayAmt);
+  ge("kpiMonth").textContent=inr(monAmt);
+  ge("kpiSurplus").textContent=inr(Math.abs(surplus));
+  ge("kpiSurplus").className="kpi-val "+(surplus>=0?"good":"danger");
+  ge("headerSub").textContent=new Date().toLocaleDateString("en-IN",{month:"short",year:"numeric"});
+  var recent=rows.slice().sort(function(a,b){return b.date.localeCompare(a.date);}).slice(0,8);
+  ge("recentList").innerHTML=recent.length?recent.map(txnHtml).join(""):"<div class='empty-state'>No expenses yet.<br>Tap <b>Add</b> below to get started.</div>";
 }
 
-function daysBetween(fromIso, toIso) {
-  if (!fromIso || !toIso) {
-    return 0;
-  }
-  const ms = dateFromIso(toIso).getTime() - dateFromIso(fromIso).getTime();
-  return Math.max(1, Math.floor(ms / 86400000) + 1);
+/* ADD EXPENSE PAGE */
+function renderTodayList() {
+  var t=todayIso(), rows=loadExpenses().filter(function(r){return r.date===t;});
+  ge("todayList").innerHTML=rows.length?rows.slice().reverse().map(txnHtml).join(""):"<div class='empty-state'>No entries today yet.</div>";
 }
 
-function loadExpenseEntries() {
-  try {
-    const raw = localStorage.getItem(expenseStorageKey);
-    const rows = raw ? JSON.parse(raw) : [];
-    return Array.isArray(rows) ? rows : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveExpenseEntries(rows) {
-  localStorage.setItem(expenseStorageKey, JSON.stringify(rows));
-}
-
-function loadCategoryBudgets() {
-  try {
-    const raw = localStorage.getItem(budgetStorageKey);
-    const obj = raw ? JSON.parse(raw) : {};
-    return obj && typeof obj === 'object' ? obj : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveCategoryBudgets(obj) {
-  localStorage.setItem(budgetStorageKey, JSON.stringify(obj));
-}
-
-function normalizeExpenseRow(r) {
-  return {
-    date: String(r.date || ''),
-    city: String(r.city || ''),
-    category: String(r.category || ''),
-    amount: Number(r.amount || 0),
-    payment_mode: String(r.payment_mode || ''),
-    necessary_or_optional: String(r.necessary_or_optional || ''),
-    trigger: String(r.trigger || ''),
-    notes: String(r.notes || '')
-  };
-}
-
-function formatInr(value) {
-  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Number(value || 0));
-}
-
-function getUniqueValues(rows, key) {
-  return [...new Set(rows.map((r) => r[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-}
-
-function getEntriesForCurrentMonth(rows) {
-  const month = getTodayIsoDate().slice(0, 7);
-  return rows.filter((r) => String(r.date).startsWith(month));
-}
-
-function updateExpenseWidgets(rows) {
-  const today = getTodayIsoDate();
-  const month = today.slice(0, 7);
-  const todayTotal = rows
-    .filter((r) => r.date === today)
-    .reduce((sum, r) => sum + Number(r.amount || 0), 0);
-  const monthTotal = rows
-    .filter((r) => String(r.date || '').startsWith(month))
-    .reduce((sum, r) => sum + Number(r.amount || 0), 0);
-
-  todaySpend.textContent = `Rs ${formatInr(todayTotal)}`;
-  monthSpend.textContent = `Rs ${formatInr(monthTotal)}`;
-
-  const recent = [...rows]
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-    .slice(0, 8);
-  recentExpenseTableBody.innerHTML = recent.map((r) => `
-    <tr>
-      <td>${r.date}</td>
-      <td>${r.city}</td>
-      <td>${r.category}</td>
-      <td>Rs ${formatInr(r.amount)}</td>
-    </tr>
-  `).join('');
-}
-
-function exportExpenseCsv(rows) {
-  const headers = ['date', 'city', 'category', 'amount', 'payment_mode', 'necessary_or_optional', 'trigger', 'notes'];
-  const lines = [headers.join(',')];
-  rows.forEach((r) => {
-    lines.push([
-      csvEscape(r.date),
-      csvEscape(r.city),
-      csvEscape(r.category),
-      csvEscape(r.amount),
-      csvEscape(r.payment_mode),
-      csvEscape(r.necessary_or_optional),
-      csvEscape(r.trigger),
-      csvEscape(r.notes)
-    ].join(','));
+function initAddPage() {
+  ge("expDate").value=todayIso();
+  ge("smsPasteToggle").addEventListener("click",function(){
+    var p=ge("smsPastePanel"); p.hidden=!p.hidden; if(!p.hidden) ge("smsInput").focus();
   });
-
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'daily_expense_log.csv';
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function riskClass(risk) {
-  const safe = ['HIGH', 'MEDIUM', 'CONTROLLED'];
-  return safe.includes(risk) ? risk : 'MEDIUM';
-}
-
-function buildSummaryRows(budgetRows) {
-  return budgetRows.map((r) => {
-    const income = Number(r.total_income || 0);
-    const expense = Number(r.total_expense || 0);
-    const surplus = Number(r.surplus || 0);
-    const emiLoad = Number(r.hdfc_emi || 0) + Number(r.ac_emi || 0) + Number(r.car_emi || 0) + Number(r.gold_emi || 0);
-    return {
-      month: r.month,
-      total_income: income,
-      total_expense: expense,
-      planned_surplus: surplus,
-      savings_rate_percent: income > 0 ? ((surplus / income) * 100).toFixed(2) : '0.00',
-      emi_load_percent: income > 0 ? ((emiLoad / income) * 100).toFixed(2) : '0.00',
-      risk_flag: surplus < 0 ? 'HIGH' : surplus < 10000 ? 'MEDIUM' : 'CONTROLLED'
-    };
+  ge("smsParseBtn").addEventListener("click",function(){
+    var txt=ge("smsInput").value.trim();
+    if(!txt){toast("Paste a bank SMS first");return;}
+    var p=parseBankSms(txt);
+    if(!p.amount){toast("Could not read amount — fill manually");return;}
+    ge("expDate").value=p.date||todayIso();
+    ge("expAmt").value=p.amount;
+    ge("expNote").value=p.notes;
+    ge("expMode").value=p.paymentMode;
+    var catOpt=Array.from(ge("expCat").options).find(function(o){return o.value===p.category;});
+    if(catOpt) ge("expCat").value=p.category;
+    ge("smsPastePanel").hidden=true; ge("smsInput").value="";
+    toast("SMS parsed — "+inr(p.amount)+" as "+p.category+". Review and tap Add.");
+    ge("expAmt").focus();
+  });
+  ge("expenseForm").addEventListener("submit",function(e){
+    e.preventDefault();
+    var entry={date:ge("expDate").value,city:ge("expCity").value,category:ge("expCat").value,amount:Number(ge("expAmt").value),payment_mode:ge("expMode").value,necessary_or_optional:ge("expNeed").value,trigger:"",notes:ge("expNote").value.trim()};
+    var rows=loadExpenses(); rows.push(entry); saveExpenses(rows);
+    ge("expAmt").value=""; ge("expNote").value="";
+    renderTodayList();
+    toast("Added: "+entry.category+" "+inr(entry.amount));
   });
 }
 
-function renderKpis(rows) {
-  const latest = rows[rows.length - 1] || {};
-  const cards = [
-    { title: 'Latest Month', value: latest.month || '-' },
-    { title: 'Planned Surplus', value: `Rs ${formatInr(latest.planned_surplus)}` },
-    { title: 'Savings Rate', value: `${latest.savings_rate_percent || 0}%` },
-    { title: 'EMI Load', value: `${latest.emi_load_percent || 0}%` }
-  ];
+/* INSIGHTS PAGE */
+var insightState = { preset:"month", from:"", to:"", cat:"ALL", city:"ALL" };
 
-  kpiCards.innerHTML = cards.map((c) => `
-    <article class="card">
-      <h3>${c.title}</h3>
-      <p>${c.value}</p>
-    </article>
-  `).join('');
+function setDateRange(preset) {
+  var t=todayIso(), d=new Date(t);
+  if(preset==="today"){insightState.from=t;insightState.to=t;}
+  else if(preset==="week"){var dow=d.getDay(),mon=new Date(d);mon.setDate(d.getDate()-dow+1);insightState.from=mon.toISOString().slice(0,10);insightState.to=t;}
+  else if(preset==="month"){insightState.from=t.slice(0,7)+"-01";insightState.to=t;}
+  else if(preset==="last30"){var f=new Date(d);f.setDate(d.getDate()-29);insightState.from=f.toISOString().slice(0,10);insightState.to=t;}
+  insightState.preset=preset;
 }
 
-function renderTable(rows) {
-  monthTableBody.innerHTML = rows.map((r) => {
-    const cls = riskClass(r.risk_flag);
-    return `
-      <tr>
-        <td>${r.month}</td>
-        <td>Rs ${formatInr(r.total_income)}</td>
-        <td>Rs ${formatInr(r.total_expense)}</td>
-        <td>Rs ${formatInr(r.planned_surplus)}</td>
-        <td>${r.savings_rate_percent}%</td>
-        <td>${r.emi_load_percent}%</td>
-        <td><span class="risk-badge risk-${cls}">${cls}</span></td>
-      </tr>
-    `;
-  }).join('');
-}
-
-function renderBars(rows) {
-  const max = Math.max(...rows.map((r) => Math.max(1, Number(r.planned_surplus || 0))));
-  bars.innerHTML = rows.map((r) => {
-    const val = Number(r.planned_surplus || 0);
-    const width = Math.max(4, Math.round((val / max) * 100));
-    return `
-      <div class="bar-row">
-        <div>${r.month}</div>
-        <div class="bar-track"><div class="bar-fill" style="--w:${width}%"></div></div>
-        <div class="bar-value">Rs ${formatInr(val)}</div>
-      </div>
-    `;
-  }).join('');
-}
-
-async function loadSummary() {
-  statusText.textContent = 'Refreshing data from monthly_budget.csv...';
-  try {
-    const res = await fetch('../monthly_budget.csv', { cache: 'no-store' });
-    if (!res.ok) {
-      throw new Error('monthly_budget.csv not found beside dashboard parent folder.');
-    }
-    const text = await res.text();
-    const rows = buildSummaryRows(parseCsv(text));
-    renderKpis(rows);
-    renderTable(rows);
-    renderBars(rows);
-    statusText.textContent = `Loaded ${rows.length} months from monthly_budget.csv`;
-  } catch (err) {
-    statusText.textContent = `${err.message} Use Upload CSV if you opened file directly.`;
-  }
-}
-
-function setPresetRange(preset) {
-  const today = getTodayIsoDate();
-  let from = today;
-  let to = today;
-
-  if (preset === 'last7') {
-    from = addDays(today, -6);
-  } else if (preset === 'last10') {
-    from = addDays(today, -9);
-  } else if (preset === 'last30') {
-    from = addDays(today, -29);
-  } else if (preset === 'last60') {
-    from = addDays(today, -59);
-  } else if (preset === 'thisMonth') {
-    from = `${today.slice(0, 7)}-01`;
-  } else if (preset === 'lastMonth') {
-    const d = dateFromIso(`${today.slice(0, 7)}-01`);
-    d.setMonth(d.getMonth() - 1);
-    const start = new Date(d.getFullYear(), d.getMonth(), 1);
-    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-    from = isoFromDate(start);
-    to = isoFromDate(end);
-  }
-
-  filterFromDate.value = from;
-  filterToDate.value = to;
-}
-
-function getFilteredEntries(allRows) {
-  const from = filterFromDate.value || '';
-  const to = filterToDate.value || '';
-  const category = filterCategory.value || 'ALL';
-  const city = filterCity.value || 'ALL';
-  return allRows.filter((r) => {
-    if (from && r.date < from) {
-      return false;
-    }
-    if (to && r.date > to) {
-      return false;
-    }
-    if (category !== 'ALL' && r.category !== category) {
-      return false;
-    }
-    if (city !== 'ALL' && r.city !== city) {
-      return false;
-    }
+function getFilteredRows() {
+  return loadExpenses().filter(function(r){
+    if(insightState.from&&r.date<insightState.from)return false;
+    if(insightState.to&&r.date>insightState.to)return false;
+    if(insightState.cat!=="ALL"&&r.category!==insightState.cat)return false;
+    if(insightState.city!=="ALL"&&r.city!==insightState.city)return false;
     return true;
   });
 }
 
-function aggregateBy(rows, key) {
-  const map = {};
-  rows.forEach((r) => {
-    const k = r[key] || 'Unknown';
-    map[k] = (map[k] || 0) + Number(r.amount || 0);
+function renderInsights() {
+  var rows=loadExpenses();
+  var cats=["ALL"].concat([...new Set(rows.map(function(r){return r.category;}).filter(Boolean))].sort());
+  var cities=["ALL"].concat([...new Set(rows.map(function(r){return r.city;}).filter(Boolean))].sort());
+  var catSel=ge("filterCat"),citySel=ge("filterCity");
+  var pc=catSel.value,pci=citySel.value;
+  catSel.innerHTML=cats.map(function(c){return "<option value='"+c+"'>"+(c==="ALL"?"All Categories":c)+"</option>";}).join("");
+  citySel.innerHTML=cities.map(function(c){return "<option value='"+c+"'>"+(c==="ALL"?"All Cities":c)+"</option>";}).join("");
+  if(cats.includes(pc))catSel.value=pc;
+  if(cities.includes(pci))citySel.value=pci;
+  renderInsightsData();
+}
+
+function renderInsightsData() {
+  var filtered=getFilteredRows();
+  var total=filtered.reduce(function(s,r){return s+Number(r.amount);},0);
+  var days=1;
+  if(insightState.from&&insightState.to){var ms=new Date(insightState.to)-new Date(insightState.from);days=Math.max(1,Math.round(ms/86400000)+1);}
+  var catTotals={};
+  filtered.forEach(function(r){catTotals[r.category]=(catTotals[r.category]||0)+Number(r.amount);});
+  var topCat=Object.keys(catTotals).sort(function(a,b){return catTotals[b]-catTotals[a];})[0]||"-";
+  ge("insTotal").textContent=inr(total);
+  ge("insAvg").textContent=inr(total/days);
+  ge("insTop").textContent=topCat;
+  renderCatBars(filtered,total,catTotals);
+  renderTrendChart(filtered);
+  renderBudgetCards();
+}
+
+function renderCatBars(filtered,total,catTotals) {
+  var sorted=Object.keys(catTotals).sort(function(a,b){return catTotals[b]-catTotals[a];});
+  ge("catBars").innerHTML=sorted.length?sorted.map(function(cat){
+    var amt=catTotals[cat],pct=total>0?Math.round(amt/total*100):0;
+    return "<div class='cat-item'><div class='cat-hdr'><span class='cat-name'>"+(CAT_ICON[cat]||"📦")+" "+cat+"</span><span class='cat-pct'>"+pct+"%</span></div><div class='cat-track'><div class='cat-fill' style='width:"+pct+"%'></div></div><div class='cat-amt'>"+inr(amt)+"</div></div>";
+  }).join(""):"<div class='empty-state'>No data for selected range.</div>";
+}
+
+function renderTrendChart(filtered) {
+  if(!filtered.length){ge("trendChart").innerHTML="<div class='empty-state'>No data.</div>";return;}
+  var byDate={};
+  filtered.forEach(function(r){byDate[r.date]=(byDate[r.date]||0)+Number(r.amount);});
+  var dates=Object.keys(byDate).sort(),max=Math.max.apply(null,dates.map(function(d){return byDate[d];}))||1,t=todayIso();
+  ge("trendChart").innerHTML=dates.map(function(d){
+    var h=Math.round((byDate[d]/max)*96)+4;
+    return "<div class='t-bar-wrap'><div class='t-bar"+(d===t?" today-bar":"")+"' style='height:"+h+"px' title='"+d+": "+inr(byDate[d])+"'></div><div class='t-lbl'>"+d.slice(5)+"</div></div>";
+  }).join("");
+}
+
+function loadBudgets(){try{return JSON.parse(localStorage.getItem(BUDGET_KEY))||{};}catch(e){return {};}}
+function saveBudgets(o){localStorage.setItem(BUDGET_KEY,JSON.stringify(o));}
+
+function renderBudgetCards() {
+  var budgets=loadBudgets(),mon=monthKey();
+  var rows=loadExpenses().filter(function(r){return r.date.startsWith(mon);});
+  var spent={};
+  rows.forEach(function(r){spent[r.category]=(spent[r.category]||0)+Number(r.amount);});
+  if(!Object.keys(budgets).length){ge("budgetCards").innerHTML="<div class='empty-state'>No budgets yet. Add one above.</div>";return;}
+  ge("budgetCards").innerHTML=Object.keys(budgets).map(function(cat){
+    var limit=budgets[cat],s=spent[cat]||0,pct=limit>0?Math.min(100,Math.round(s/limit*100)):0;
+    var cls=pct>=100?"over":pct>=80?"warn":"ok",fill=cls==="over"?"var(--danger)":cls==="warn"?"var(--warn)":"var(--good)";
+    return "<div class='b-card'><div class='b-hdr'><span class='b-name'>"+(CAT_ICON[cat]||"📦")+" "+cat+"</span><span class='b-badge "+cls+"'>"+pct+"%</span></div><div class='b-track'><div class='b-fill' style='width:"+pct+"%;background:"+fill+"'></div></div><div class='b-amts'><span>Spent: "+inr(s)+"</span><span>Limit: "+inr(limit)+"</span></div></div>";
+  }).join("");
+}
+
+function initInsightsPage() {
+  setDateRange("month");
+  qa("#datePills .pill").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var preset=btn.dataset.preset;
+      qa("#datePills .pill").forEach(function(b){b.classList.remove("active");});
+      btn.classList.add("active");
+      if(preset==="custom"){ge("customDateRow").hidden=false;}
+      else{ge("customDateRow").hidden=true;setDateRange(preset);renderInsightsData();}
+    });
   });
-  return map;
-}
-
-function renderCategoryBreakdown(filteredRows) {
-  const total = filteredRows.reduce((sum, r) => sum + Number(r.amount || 0), 0);
-  const grouped = aggregateBy(filteredRows, 'category');
-  const pairs = Object.entries(grouped).sort((a, b) => b[1] - a[1]);
-  categoryBreakdownBody.innerHTML = pairs.map(([cat, amount]) => {
-    const share = total > 0 ? ((amount / total) * 100).toFixed(1) : '0.0';
-    return `
-      <tr>
-        <td>${cat}</td>
-        <td>Rs ${formatInr(amount)}</td>
-        <td>${share}%</td>
-      </tr>
-    `;
-  }).join('');
-  if (!pairs.length) {
-    categoryBreakdownBody.innerHTML = '<tr><td colspan="3">No records in selected range</td></tr>';
-  }
-}
-
-function renderDailyTrend(filteredRows) {
-  const byDay = aggregateBy(filteredRows, 'date');
-  const pairs = Object.entries(byDay).sort((a, b) => a[0].localeCompare(b[0]));
-  const max = Math.max(...pairs.map((p) => Math.max(1, Number(p[1]))), 1);
-  dailyTrendBars.innerHTML = pairs.map(([day, amount]) => {
-    const width = Math.max(4, Math.round((Number(amount) / max) * 100));
-    return `
-      <div class="bar-row">
-        <div>${day.slice(5)}</div>
-        <div class="bar-track"><div class="bar-fill" style="--w:${width}%"></div></div>
-        <div class="bar-value">Rs ${formatInr(amount)}</div>
-      </div>
-    `;
-  }).join('');
-  if (!pairs.length) {
-    dailyTrendBars.innerHTML = '<p>No daily data in selected range</p>';
-  }
-}
-
-function renderInsightKpis(filteredRows) {
-  const total = filteredRows.reduce((sum, r) => sum + Number(r.amount || 0), 0);
-  const from = filterFromDate.value;
-  const to = filterToDate.value;
-  const dayCount = daysBetween(from, to) || 1;
-  const avg = total / dayCount;
-  const byCategory = Object.entries(aggregateBy(filteredRows, 'category')).sort((a, b) => b[1] - a[1]);
-  const byCity = Object.entries(aggregateBy(filteredRows, 'city')).sort((a, b) => b[1] - a[1]);
-
-  insightTotal.textContent = `Rs ${formatInr(total)}`;
-  insightAvgDay.textContent = `Rs ${formatInr(avg)}`;
-  insightTopCategory.textContent = byCategory.length ? `${byCategory[0][0]} (Rs ${formatInr(byCategory[0][1])})` : '-';
-  insightTopCity.textContent = byCity.length ? `${byCity[0][0]} (Rs ${formatInr(byCity[0][1])})` : '-';
-}
-
-function renderFilterOptions(rows) {
-  const categories = [...new Set([...defaultCategories, ...getUniqueValues(rows, 'category')])];
-  const cities = getUniqueValues(rows, 'city');
-
-  const selectedCategory = filterCategory.value || 'ALL';
-  const selectedCity = filterCity.value || 'ALL';
-
-  filterCategory.innerHTML = ['<option value="ALL">All</option>', ...categories.map((c) => `<option value="${c}">${c}</option>`)].join('');
-  filterCity.innerHTML = ['<option value="ALL">All</option>', ...cities.map((c) => `<option value="${c}">${c}</option>`)].join('');
-
-  filterCategory.value = categories.includes(selectedCategory) ? selectedCategory : 'ALL';
-  filterCity.value = cities.includes(selectedCity) ? selectedCity : 'ALL';
-
-  const selectedBudgetCategory = budgetCategory.value || '';
-  budgetCategory.innerHTML = categories.map((c) => `<option value="${c}">${c}</option>`).join('');
-  if (categories.length) {
-    budgetCategory.value = categories.includes(selectedBudgetCategory) ? selectedBudgetCategory : categories[0];
-  }
-}
-
-function renderBudgetStatus(rows) {
-  const budgets = loadCategoryBudgets();
-  const monthRows = getEntriesForCurrentMonth(rows);
-  const budgetPairs = Object.entries(budgets).filter(([, v]) => Number(v) > 0).sort((a, b) => a[0].localeCompare(b[0]));
-
-  if (!budgetPairs.length) {
-    budgetCards.innerHTML = '<p style="color:var(--ink-soft);font-size:0.9rem">No budgets set yet. Choose a category above and enter a monthly limit.</p>';
-    return;
-  }
-
-  budgetCards.innerHTML = budgetPairs.map(([category, budget]) => {
-    const spent = monthRows
-      .filter((r) => r.category === category)
-      .reduce((sum, r) => sum + Number(r.amount || 0), 0);
-    const pct = Math.min(100, Math.round((spent / Number(budget)) * 100));
-    let fillCls = 'bc-fill-good';
-    let label = 'GOOD';
-    if (spent > Number(budget)) {
-      fillCls = 'bc-fill-over';
-      label = 'OVER';
-    } else if (pct >= 85) {
-      fillCls = 'bc-fill-near';
-      label = 'NEAR';
-    }
-    return `
-      <div class="budget-card">
-        <h3>${category}</h3>
-        <p class="bc-spent">Rs ${formatInr(spent)}</p>
-        <p class="bc-of">of Rs ${formatInr(budget)} &bull; ${label}</p>
-        <div class="bc-bar"><div class="bc-fill ${fillCls}" style="width:${pct}%"></div></div>
-        <span class="status-pill ${fillCls === 'bc-fill-good' ? 'status-good' : fillCls === 'bc-fill-near' ? 'status-near' : 'status-over'}">${pct}% used</span>
-      </div>
-    `;
-  }).join('');
-}
-
-function renderSpendingInsights(rows) {
-  renderFilterOptions(rows);
-  const filtered = getFilteredEntries(rows);
-  renderInsightKpis(filtered);
-  renderCategoryBreakdown(filtered);
-  renderDailyTrend(filtered);
-  renderBudgetStatus(rows);
-}
-
-function refreshExpenseExperience() {
-  const rows = loadExpenseEntries();
-  updateExpenseWidgets(rows);
-  renderSpendingInsights(rows);
-}
-
-function initTabs() {
-  document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = btn.dataset.tab;
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      const pane = document.getElementById(`tab-${target}`);
-      if (pane) {
-        pane.classList.add('active');
-      }
+  ge("applyCustom").addEventListener("click",function(){
+    var f=ge("filterFrom").value,t=ge("filterTo").value;
+    if(!f||!t){toast("Select both dates");return;}
+    if(f>t){toast("From must be before To");return;}
+    insightState.from=f;insightState.to=t;insightState.preset="custom";renderInsightsData();
+  });
+  ge("filterCat").addEventListener("change",function(){insightState.cat=ge("filterCat").value;renderInsightsData();});
+  ge("filterCity").addEventListener("change",function(){insightState.city=ge("filterCity").value;renderInsightsData();});
+  ge("saveBudgetBtn").addEventListener("click",function(){
+    var cat=ge("budgetCat").value,amt=Number(ge("budgetAmt").value);
+    if(!cat){toast("Select a category");return;}
+    if(!amt){toast("Enter a limit amount");return;}
+    var b=loadBudgets();b[cat]=amt;saveBudgets(b);
+    ge("budgetCat").value="";ge("budgetAmt").value="";
+    toast("Budget set: "+cat+" = "+inr(amt)+"/month");
+    renderBudgetCards();
+  });
+  /* Tabs — wire once for insights page only */
+  ge("page-insights").querySelectorAll(".tab").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      btn.closest(".tab-bar").querySelectorAll(".tab").forEach(function(b){b.classList.remove("active");});
+      btn.classList.add("active");
+      ge("page-insights").querySelectorAll(".tab-pane").forEach(function(p){p.classList.remove("active");});
+      ge(btn.dataset.tab).classList.add("active");
     });
   });
 }
 
-function initExpenseTracker() {
-  expenseDate.value = getTodayIsoDate();
-  setPresetRange('last10');
-  refreshExpenseExperience();
-  initTabs();
+/* LOANS PAGE */
+function loadLoans(){
+  try{var s=JSON.parse(localStorage.getItem(LOAN_KEY));if(s&&s.length)return s;}catch(e){}
+  return [
+    {id:"loan_gold",name:"Gold Loan",principal:2500000,emi:50000,months_remaining:43,bank:"SBI"},
+    {id:"loan_hdfc",name:"HDFC Home",principal:1800000,emi:22000,months_remaining:43,bank:"HDFC"},
+    {id:"loan_car", name:"Car Loan", principal:400000, emi:12500,months_remaining:43,bank:"-"},
+    {id:"loan_ac",  name:"AC EMI",   principal:30000,  emi:3000, months_remaining:10,bank:"-"}
+  ];
+}
+function saveLoans(l){localStorage.setItem(LOAN_KEY,JSON.stringify(l));}
 
-  quickExpenseForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const entry = normalizeExpenseRow({
-      date: expenseDate.value,
-      city: expenseCity.value,
-      category: expenseCategory.value,
-      amount: Number(expenseAmount.value),
-      payment_mode: expensePaymentMode.value,
-      necessary_or_optional: expenseNeedType.value,
-      trigger: '',
-      notes: expenseNote.value.trim()
-    });
-
-    const newRows = [...loadExpenseEntries(), entry];
-    saveExpenseEntries(newRows);
-    refreshExpenseExperience();
-    expenseAmount.value = '';
-    expenseNote.value = '';
-    statusText.textContent = 'Expense added on mobile tracker';
-  });
-
-  downloadExpensesBtn.addEventListener('click', () => {
-    const data = loadExpenseEntries();
-    exportExpenseCsv(data);
-    statusText.textContent = `Downloaded ${data.length} expense rows as CSV`;
-  });
-
-  expenseCsvInput.addEventListener('change', async (event) => {
-    const file = event.target.files && event.target.files[0];
-    if (!file) {
-      return;
-    }
-    const text = await file.text();
-    const imported = parseCsv(text).map((r) => normalizeExpenseRow(r));
-    saveExpenseEntries(imported);
-    refreshExpenseExperience();
-    statusText.textContent = `Imported ${imported.length} expense rows`;
-  });
-
-  presetRange.addEventListener('change', () => {
-    setPresetRange(presetRange.value);
-    renderSpendingInsights(loadExpenseEntries());
-  });
-
-  applyFiltersBtn.addEventListener('click', () => {
-    if (filterFromDate.value && filterToDate.value && filterFromDate.value > filterToDate.value) {
-      statusText.textContent = 'From date cannot be greater than To date';
-      return;
-    }
-    renderSpendingInsights(loadExpenseEntries());
-    statusText.textContent = 'Spending filters applied';
-  });
-
-  resetFiltersBtn.addEventListener('click', () => {
-    presetRange.value = 'last10';
-    setPresetRange('last10');
-    filterCategory.value = 'ALL';
-    filterCity.value = 'ALL';
-    renderSpendingInsights(loadExpenseEntries());
-    statusText.textContent = 'Filters reset to last 10 days';
-  });
-
-  saveBudgetBtn.addEventListener('click', () => {
-    const category = budgetCategory.value;
-    const amount = Number(budgetAmount.value || 0);
-    if (!category) {
-      statusText.textContent = 'Select a category to set budget';
-      return;
-    }
-    if (amount <= 0) {
-      statusText.textContent = 'Budget amount must be greater than zero';
-      return;
-    }
-    const budgets = loadCategoryBudgets();
-    budgets[category] = amount;
-    saveCategoryBudgets(budgets);
-    budgetAmount.value = '';
-    renderBudgetStatus(loadExpenseEntries());
-    statusText.textContent = `Saved monthly budget for ${category}`;
-  });
+function renderLoans() {
+  var loans=loadLoans();
+  var totalEmi=loans.reduce(function(s,l){return s+l.emi;},0);
+  ge("loanList").innerHTML=(!loans.length?"<div class='empty-state'>No loans. Tap + Add Loan.</div>":loans.map(function(l){
+    var out=l.emi*l.months_remaining,pct=l.principal>0?Math.min(100,Math.round((1-out/l.principal)*100)):0;
+    return "<div class='loan-card'><div class='loan-hdr'><div><div class='loan-name'>"+l.name+"</div><div class='loan-bank'>"+(l.bank||"")+"</div></div><div class='loan-actions'><button class='loan-edit' data-lid='"+l.id+"'>Edit</button><button class='loan-del' data-lid='"+l.id+"'>Delete</button></div></div><div class='loan-stats'><div class='loan-stat'><div class='loan-sval'>"+inr(out)+"</div><div class='loan-slbl'>Outstanding</div></div><div class='loan-stat'><div class='loan-sval'>"+inr(l.emi)+"</div><div class='loan-slbl'>EMI/mo</div></div><div class='loan-stat'><div class='loan-sval'>"+l.months_remaining+"</div><div class='loan-slbl'>Months left</div></div></div><div class='loan-prog'><div class='loan-prog-fill' style='width:"+pct+"%'></div></div></div>";
+  }).join(""))+"<div style='background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;font-size:.84rem;font-weight:700;margin-top:4px'><span>Total EMI/month</span><span style='color:var(--danger)'>"+inr(totalEmi)+"</span></div>";
+  ge("loanList").querySelectorAll(".loan-edit").forEach(function(btn){btn.addEventListener("click",function(){openLoanForm(btn.dataset.lid);});});
+  ge("loanList").querySelectorAll(".loan-del").forEach(function(btn){btn.addEventListener("click",function(){
+    if(!confirm("Delete this loan?"))return;
+    saveLoans(loadLoans().filter(function(l){return l.id!==btn.dataset.lid;}));
+    renderLoans();toast("Loan deleted");
+  });});
 }
 
-csvFileInput.addEventListener('change', async (event) => {
-  const file = event.target.files && event.target.files[0];
-  if (!file) {
-    return;
-  }
-  const text = await file.text();
-  const rows = buildSummaryRows(parseCsv(text));
-  renderKpis(rows);
-  renderTable(rows);
-  renderBars(rows);
-  statusText.textContent = `Loaded ${rows.length} months from uploaded file`;
-});
-
-refreshBtn.addEventListener('click', loadSummary);
-loadSummary();
-initExpenseTracker();
-initLoans();
-initMonthControl();
-initFinancialTools();
-
-/* ═══════════════════════════════════════════════════
-   LOANS MODULE
-   ═══════════════════════════════════════════════════ */
-
-const loanStorageKey   = 'arul_loans_v1';
-const emiPaidStorageKey = 'arul_emi_paid_v1';
-
-const DEFAULT_LOANS = [
-  { id: 'gold',  name: 'Gold Loan',  outstanding: 2500000, originalAmount: 2500000, emi: 50000,  endMonth: '2029-12', rate: 0,    color: 'var(--loan-gold)' },
-  { id: 'hdfc',  name: 'HDFC Loan',  outstanding: 1800000, originalAmount: 1800000, emi: 22000,  endMonth: '2029-12', rate: 0,    color: 'var(--loan-hdfc)' },
-  { id: 'car',   name: 'Car Loan',   outstanding: 400000,  originalAmount: 600000,  emi: 12500,  endMonth: '2029-12', rate: 0,    color: 'var(--loan-car)'  },
-  { id: 'ac',    name: 'AC EMI',     outstanding: 30000,   originalAmount: 36000,   emi: 3000,   endMonth: '2027-03', rate: 0,    color: 'var(--loan-ac)'   }
-];
-
-function loadLoans() {
-  try {
-    const raw = localStorage.getItem(loanStorageKey);
-    const loans = raw ? JSON.parse(raw) : null;
-    if (Array.isArray(loans) && loans.length) {
-      return loans;
-    }
-  } catch { /* ignore */ }
-  saveLoans(DEFAULT_LOANS);
-  return DEFAULT_LOANS.map((l) => ({ ...l }));
-}
-
-function saveLoans(loans) {
-  localStorage.setItem(loanStorageKey, JSON.stringify(loans));
-}
-
-function getEmiPaidMap() {
-  try {
-    const raw = localStorage.getItem(emiPaidStorageKey);
-    return raw ? JSON.parse(raw) : {};
-  } catch { return {}; }
-}
-
-function saveEmiPaidMap(map) {
-  localStorage.setItem(emiPaidStorageKey, JSON.stringify(map));
-}
-
-function currentMonthKey() {
-  return getTodayIsoDate().slice(0, 7);
-}
-
-function monthsRemaining(endMonth) {
-  const today = new Date();
-  const [ey, em] = endMonth.split('-').map(Number);
-  const end = new Date(ey, em - 1, 1);
-  const diff = (end.getFullYear() - today.getFullYear()) * 12 + (end.getMonth() - today.getMonth());
-  return Math.max(0, diff);
-}
-
-function progressPercent(outstanding, originalAmount) {
-  if (!originalAmount || originalAmount <= 0) return 0;
-  const paid = originalAmount - outstanding;
-  return Math.min(100, Math.max(0, Math.round((paid / originalAmount) * 100)));
-}
-
-function renderLoanSummary(loans) {
-  const totalDebt = loans.reduce((s, l) => s + Number(l.outstanding || 0), 0);
-  const totalEmi  = loans.reduce((s, l) => s + Number(l.emi || 0), 0);
-  const income    = 105000;
-  const emiRatio  = Math.round((totalEmi / income) * 100);
-
-  const emiRatioColor = emiRatio > 75 ? 'var(--danger)' : emiRatio > 55 ? 'var(--warn)' : 'var(--good)';
-
-  document.getElementById('loanSummary').innerHTML = `
-    <div class="ls-card">
-      <h3>Total Debt</h3>
-      <p>Rs ${formatInr(totalDebt)}</p>
-      <p class="ls-sub">${loans.length} active loans</p>
-    </div>
-    <div class="ls-card">
-      <h3>Monthly EMI</h3>
-      <p>Rs ${formatInr(totalEmi)}</p>
-      <p class="ls-sub">of Rs ${formatInr(income)} salary</p>
-    </div>
-    <div class="ls-card">
-      <h3>EMI Burden</h3>
-      <p style="color:${emiRatioColor}">${emiRatio}%</p>
-      <p class="ls-sub">${emiRatio > 75 ? 'Very high — control spending' : emiRatio > 55 ? 'High — avoid new debt' : 'Manageable'}</p>
-    </div>
-  `;
-}
-
-function renderLoanCards(loans) {
-  const paidMap = getEmiPaidMap();
-  const mKey    = currentMonthKey();
-
-  document.getElementById('loanCards').innerHTML = loans.map((loan) => {
-    const months = monthsRemaining(loan.endMonth);
-    const pct    = progressPercent(loan.outstanding, loan.originalAmount);
-    const paid   = paidMap[`${mKey}_${loan.id}`] || false;
-
-    return `
-      <div class="loan-card" style="--lc-color:${loan.color}">
-        <div class="loan-card-header">
-          <h3>${loan.name}</h3>
-          <button class="loan-edit-btn" data-id="${loan.id}">Edit</button>
-        </div>
-        <p class="loan-outstanding">Rs ${formatInr(loan.outstanding)}</p>
-        <div class="loan-meta">
-          <span>EMI Rs ${formatInr(loan.emi)}/mo</span>
-          <span>${months} months left</span>
-          <span>Ends ${loan.endMonth}</span>
-        </div>
-        <div class="loan-progress-track">
-          <div class="loan-progress-fill" style="width:${pct}%"></div>
-        </div>
-        <div class="loan-progress-label">
-          <span>${pct}% paid off</span>
-          <span>Rs ${formatInr(loan.emi * months)} remaining total</span>
-        </div>
-        <div class="loan-emi-paid-row">
-          <button class="emi-paid-btn${paid ? ' paid' : ''}" data-id="${loan.id}">
-            ${paid ? '✓ EMI Paid This Month' : 'Mark EMI Paid This Month'}
-          </button>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  // Wire edit buttons
-  document.querySelectorAll('.loan-edit-btn').forEach((btn) => {
-    btn.addEventListener('click', () => openLoanDrawer(btn.dataset.id, loans));
-  });
-
-  // Wire EMI paid buttons
-  document.querySelectorAll('.emi-paid-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const map  = getEmiPaidMap();
-      const key  = `${currentMonthKey()}_${btn.dataset.id}`;
-      map[key]   = !map[key];
-      saveEmiPaidMap(map);
-      renderLoanCards(loans);
-      statusText.textContent = map[key] ? 'EMI marked as paid' : 'EMI mark removed';
-    });
-  });
-
-  // Populate prepay dropdown
-  const prepayLoan = document.getElementById('prepayLoan');
-  prepayLoan.innerHTML = loans.map((l) => `<option value="${l.id}">${l.name}</option>`).join('');
-}
-
-function openLoanDrawer(loanId, loans) {
-  const loan = loans.find((l) => l.id === loanId);
-  if (!loan) return;
-  document.getElementById('drawerLoanId').value    = loan.id;
-  document.getElementById('drawerTitle').textContent = `Edit — ${loan.name}`;
-  document.getElementById('drawerName').value        = loan.name;
-  document.getElementById('drawerOutstanding').value = loan.outstanding;
-  document.getElementById('drawerEmi').value         = loan.emi;
-  document.getElementById('drawerEnd').value         = loan.endMonth;
-  document.getElementById('drawerRate').value        = loan.rate || '';
-  document.getElementById('loanDrawer').hidden = false;
-  document.getElementById('loanDrawer').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-function closeLoanDrawer() {
-  document.getElementById('loanDrawer').hidden = true;
-}
-
-function calcPrepayment(loan, extraAmount) {
-  const outstanding = Number(loan.outstanding || 0);
-  const emi         = Number(loan.emi || 0);
-  const rate        = Number(loan.rate || 0);
-  if (!outstanding || !emi) return null;
-
-  if (rate > 0) {
-    // Amortization-based: compare months with standard EMI vs EMI+extra
-    const r = rate / 100 / 12;
-    const normalMonths = Math.ceil(Math.log(emi / (emi - r * outstanding)) / Math.log(1 + r));
-    const newEmi = emi + extraAmount;
-    const newMonths = Math.ceil(Math.log(newEmi / (newEmi - r * outstanding)) / Math.log(1 + r));
-    return { normalMonths, savedMonths: normalMonths - newMonths, interestBased: true };
+function openLoanForm(lid) {
+  ge("loanFormWrap").hidden=false;
+  if(lid){
+    var loan=loadLoans().find(function(l){return l.id===lid;});
+    if(!loan)return;
+    ge("loanFormTitle").textContent="Edit Loan";
+    ge("loanId").value=loan.id;ge("loanName").value=loan.name;ge("loanPrincipal").value=loan.principal;
+    ge("loanEmi").value=loan.emi;ge("loanMonths").value=loan.months_remaining;ge("loanBank").value=loan.bank||"";
   } else {
-    // Simple: months = outstanding / emi (flat)
-    const normalMonths  = Math.ceil(outstanding / emi);
-    const newMonths     = Math.ceil(outstanding / (emi + extraAmount));
-    return { normalMonths, savedMonths: normalMonths - newMonths, interestBased: false };
+    ge("loanFormTitle").textContent="Add Loan";ge("loanForm").reset();ge("loanId").value="";
   }
+  ge("loanFormWrap").scrollIntoView({behavior:"smooth",block:"start"});
 }
 
-function renderPrepayResult(loan, extra) {
-  const result = calcPrepayment(loan, extra);
-  const el = document.getElementById('prepayResult');
-  if (!result) {
-    el.hidden = true;
-    return;
-  }
-  const savedInt = Math.max(0, result.savedMonths);
-  el.hidden = false;
-  el.innerHTML = savedInt > 0
-    ? `Paying an extra <strong>Rs ${formatInr(extra)}</strong> every month on <strong>${loan.name}</strong> saves you <strong>${savedInt} month${savedInt > 1 ? 's' : ''}</strong> — you finish in <strong>${result.normalMonths - savedInt} months</strong> instead of ${result.normalMonths}.${result.interestBased ? '' : ' <span style="color:var(--ink-soft);font-size:0.82rem">(Based on flat calculation. Add interest rate for precision.)</span>'}`
-    : `Extra amount does not meaningfully shorten the loan. Try a larger extra payment.`;
-}
-
-function initLoans() {
-  const loans = loadLoans();
-  renderLoanSummary(loans);
-  renderLoanCards(loans);
-
-  document.getElementById('drawerSaveBtn').addEventListener('click', () => {
-    const id   = document.getElementById('drawerLoanId').value;
-    const all  = loadLoans();
-    const idx  = all.findIndex((l) => l.id === id);
-    if (idx === -1) return;
-
-    all[idx].name         = document.getElementById('drawerName').value.trim() || all[idx].name;
-    all[idx].outstanding  = Number(document.getElementById('drawerOutstanding').value) || 0;
-    all[idx].emi          = Number(document.getElementById('drawerEmi').value) || 0;
-    all[idx].endMonth     = document.getElementById('drawerEnd').value || all[idx].endMonth;
-    all[idx].rate         = Number(document.getElementById('drawerRate').value) || 0;
-
-    saveLoans(all);
-    renderLoanSummary(all);
-    renderLoanCards(all);
-    closeLoanDrawer();
-    statusText.textContent = `${all[idx].name} updated`;
-  });
-
-  document.getElementById('drawerCancelBtn').addEventListener('click', closeLoanDrawer);
-
-  document.getElementById('calcPrepayBtn').addEventListener('click', () => {
-    const loanId = document.getElementById('prepayLoan').value;
-    const extra  = Number(document.getElementById('prepayAmount').value || 0);
-    if (!extra || extra <= 0) {
-      statusText.textContent = 'Enter a valid extra amount';
-      return;
-    }
-    const all  = loadLoans();
-    const loan = all.find((l) => l.id === loanId);
-    if (!loan) return;
-    renderPrepayResult(loan, extra);
+function initLoansPage() {
+  ge("addLoanBtn").addEventListener("click",function(){openLoanForm(null);});
+  ge("cancelLoanBtn").addEventListener("click",function(){ge("loanFormWrap").hidden=true;ge("loanForm").reset();});
+  ge("loanForm").addEventListener("submit",function(e){
+    e.preventDefault();
+    var loans=loadLoans(),id=ge("loanId").value;
+    var data={id:id||("loan_"+Date.now()),name:ge("loanName").value.trim(),principal:Number(ge("loanPrincipal").value),emi:Number(ge("loanEmi").value),months_remaining:Number(ge("loanMonths").value),bank:ge("loanBank").value.trim()};
+    if(id){var idx=loans.findIndex(function(l){return l.id===id;});if(idx>=0)loans[idx]=data;else loans.push(data);}else{loans.push(data);}
+    saveLoans(loans);ge("loanFormWrap").hidden=true;ge("loanForm").reset();renderLoans();toast("Loan saved: "+data.name);
   });
 }
 
-/* ═══════════════════════════════════════════════════
-   MONTH CONTROL  (Checklist + Trip Counter)
-   ═══════════════════════════════════════════════════ */
-
-const checklistStorageKey = 'arul_checklist_v1';
-const tripStorageKey      = 'arul_trips_v1';
-
-const CHECKLIST_ITEMS = [
-  { id: 'salary',   label: 'Salary credited (Arul)' },
-  { id: 'wife_sal', label: 'Wife salary credited (July+)' },
-  { id: 'emi_gold', label: 'Gold Loan EMI paid  Rs 50,000' },
-  { id: 'emi_hdfc', label: 'HDFC Loan EMI paid  Rs 22,000' },
-  { id: 'emi_car',  label: 'Car Loan EMI paid  Rs 12,500' },
-  { id: 'emi_ac',   label: 'AC EMI paid  Rs 3,000' }
-];
-
-function loadChecklist() {
-  try {
-    const raw = localStorage.getItem(checklistStorageKey);
-    const obj = raw ? JSON.parse(raw) : {};
-    return typeof obj === 'object' && obj !== null ? obj : {};
-  } catch { return {}; }
-}
-
-function saveChecklist(obj) {
-  localStorage.setItem(checklistStorageKey, JSON.stringify(obj));
-}
-
-function loadTripData() {
-  try {
-    const raw = localStorage.getItem(tripStorageKey);
-    const obj = raw ? JSON.parse(raw) : {};
-    return typeof obj === 'object' && obj !== null ? obj : {};
-  } catch { return {}; }
-}
-
-function saveTripData(obj) {
-  localStorage.setItem(tripStorageKey, JSON.stringify(obj));
-}
+/* CHECKLIST & TRIPS */
+function loadChecklist(){try{return JSON.parse(localStorage.getItem(CHECKLIST_KEY))||{};}catch(e){return {};}}
+function saveChecklist(o){localStorage.setItem(CHECKLIST_KEY,JSON.stringify(o));}
+function loadTrips(){try{var d=JSON.parse(localStorage.getItem(TRIP_KEY))||{};return{month:d.month||"",count:d.count||0};}catch(e){return{month:"",count:0};}}
+function saveTrips(o){localStorage.setItem(TRIP_KEY,JSON.stringify(o));}
 
 function renderChecklist() {
-  const mKey = currentMonthKey();
-  const data = loadChecklist();
-  const ul   = document.getElementById('monthChecklist');
-
-  ul.innerHTML = CHECKLIST_ITEMS.map((item) => {
-    const done = !!(data[`${mKey}_${item.id}`]);
-    return `
-      <li class="${done ? 'done' : ''}" data-id="${item.id}">
-        <span class="cl-check">${done ? '✓' : ''}</span>
-        <span>${item.label}</span>
-      </li>
-    `;
-  }).join('');
-
-  ul.querySelectorAll('li').forEach((li) => {
-    li.addEventListener('click', () => {
-      const key     = `${mKey}_${li.dataset.id}`;
-      const current = loadChecklist();
-      current[key]  = !current[key];
-      saveChecklist(current);
-      renderChecklist();
-      statusText.textContent = current[key] ? `${li.dataset.id} marked done` : `${li.dataset.id} unmarked`;
-    });
+  var mon=monthKey(),data=loadChecklist();
+  if(data.month!==mon){data={month:mon};saveChecklist(data);}
+  ge("checklist").innerHTML=CHECKLIST_ITEMS.map(function(item){
+    var done=!!data[item.id];
+    return "<label class='cl-item"+(done?" done":"")+"'><input type='checkbox' data-cid='"+item.id+"'"+(done?" checked":"")+"/><span>"+item.label+"</span></label>";
+  }).join("");
+  ge("checklist").querySelectorAll("input[type='checkbox']").forEach(function(cb){
+    cb.addEventListener("change",function(){var d=loadChecklist();d[cb.dataset.cid]=cb.checked;saveChecklist(d);renderChecklist();});
   });
 }
 
 function renderTripCounter() {
-  const mKey = currentMonthKey();
-  const data = loadTripData();
-  const count = Number(data[mKey] || 0);
-  document.getElementById('tripCount').textContent = count;
-
-  // Colour the number based on cap
-  const el = document.getElementById('tripCount');
-  el.style.color = count > 2 ? 'var(--danger)' : count === 2 ? 'var(--warn)' : 'var(--ink)';
-
-  // Pull Bangalore spend from expense entries
-  const rows     = loadExpenseEntries();
-  const bangSpend = rows
-    .filter((r) => String(r.date || '').startsWith(mKey) && r.city === 'Bangalore')
-    .reduce((s, r) => s + Number(r.amount || 0), 0);
-  document.getElementById('tripSpend').textContent = `Rs ${formatInr(bangSpend)}`;
+  var mon=monthKey(),trips=loadTrips();
+  if(trips.month!==mon){trips={month:mon,count:0};saveTrips(trips);}
+  ge("tripCount").textContent=trips.count;
+  ge("tripSpend").textContent=inr(trips.count*5000)+" est.";
 }
 
-function initMonthControl() {
-  renderChecklist();
-  renderTripCounter();
-
-  document.getElementById('tripAddBtn').addEventListener('click', () => {
-    const mKey = currentMonthKey();
-    const data = loadTripData();
-    data[mKey] = (Number(data[mKey] || 0)) + 1;
-    saveTripData(data);
-    renderTripCounter();
-    const count = data[mKey];
-    statusText.textContent = count > 2
-      ? `${count} trips logged — over your 2-trip target!`
-      : `Trip ${count} of 2 logged for ${mKey}`;
+function initMorePage() {
+  ge("tripAddBtn").addEventListener("click",function(){var t=loadTrips(),m=monthKey();if(t.month!==m)t={month:m,count:0};t.count++;saveTrips(t);renderTripCounter();toast("Trip added. Total: "+t.count+" this month");});
+  ge("tripResetBtn").addEventListener("click",function(){var t=loadTrips();t.count=0;saveTrips(t);renderTripCounter();toast("Trip count reset");});
+  ge("exportCsvBtn").addEventListener("click",function(){
+    var rows=loadExpenses();if(!rows.length){toast("No expenses to export");return;}
+    var h=["date","city","category","amount","payment_mode","necessary_or_optional","notes"];
+    var csv=h.join(",")+"\n"+rows.map(function(r){return h.map(function(k){return csvEscape(r[k]||"");}).join(",");}).join("\n");
+    var a=document.createElement("a");a.href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv);a.download="expenses_"+todayIso()+".csv";a.click();toast("Exported "+rows.length+" rows");
   });
-
-  document.getElementById('tripResetBtn').addEventListener('click', () => {
-    const mKey = currentMonthKey();
-    const data = loadTripData();
-    data[mKey] = 0;
-    saveTripData(data);
-    renderTripCounter();
-    statusText.textContent = 'Trip count reset for this month';
+  ge("importCsvInput").addEventListener("change",async function(e){
+    var file=e.target.files&&e.target.files[0];if(!file)return;
+    var text=await file.text(),imported=parseCsv(text).filter(function(r){return r.date&&r.amount;});
+    if(!imported.length){toast("No valid rows in CSV");return;}
+    saveExpenses(imported);toast("Imported "+imported.length+" rows");e.target.value="";
   });
+  ge("refreshSummaryBtn").addEventListener("click",renderSnapshot);
 }
 
-/* ═══════════════════════════════════════════════════
-   FINANCIAL TOOLS  (Savings Projection + EMI Calc)
-   ═══════════════════════════════════════════════════ */
+function renderSnapshot() {
+  var rows=loadExpenses();if(!rows.length){ge("snapshotWrap").innerHTML="<div class='empty-state'>No data.</div>";return;}
+  var months={};
+  rows.forEach(function(r){var m=String(r.date).slice(0,7);if(!months[m])months[m]={m:m,total:0,count:0};months[m].total+=Number(r.amount);months[m].count++;});
+  var sorted=Object.values(months).sort(function(a,b){return b.m.localeCompare(a.m);});
+  ge("snapshotWrap").innerHTML="<table><thead><tr><th>Month</th><th>Entries</th><th>Total</th></tr></thead><tbody>"+sorted.map(function(m){return "<tr><td>"+m.m+"</td><td>"+m.count+"</td><td>"+inr(m.total)+"</td></tr>";}).join("")+"</tbody></table>";
+}
 
-const SAV_MILESTONES = [
-  { label: 'Milestone 1 — Safety Floor',   target: 25000  },
-  { label: 'Milestone 2 — 3-Month Buffer', target: 75000  },
-  { label: 'Milestone 3 — Job-Loss Fund',  target: 150000 }
+/* SMS PARSER */
+var CAT_KEYWORDS=[
+  {kw:["grocery","groceries","provision","dmart","bigbasket","reliance","kirana","supermarket"],cat:"Grocery"},
+  {kw:["petrol","fuel","diesel","hp pump","iocl","bpcl","hpcl","nayara"],cat:"Petrol"},
+  {kw:["alcohol","beer","wine","liquor","whisky","rum","vodka","tasmac"],cat:"Alcohol"},
+  {kw:["cigarette","cig","smok","tobacco","bidi"],cat:"Smoking"},
+  {kw:["travel","bus","train","irctc","ksrtc","uber","ola","rapido","metro","auto fare","cab"],cat:"Travel"},
+  {kw:["food","restaurant","zomato","swiggy","domino","pizza","cafe","coffee","canteen","biryani"],cat:"Food"},
+  {kw:["school","fees","tuition","education"],cat:"School"},
+  {kw:["land","farm","borewell","fertilizer","paddy"],cat:"Land"},
+  {kw:["salary","wages","employee","worker","labour"],cat:"Employee Salary"},
+  {kw:["rent","house rent"],cat:"Rent"},
+  {kw:["medical","pharma","medicine","hospital","doctor","apollo"],cat:"Medical"}
 ];
 
-function calcMonthsToTarget(current, monthly, target) {
-  if (current >= target) return 0;
-  if (monthly <= 0) return Infinity;
-  return Math.ceil((target - current) / monthly);
+function detectCategory(text,note){
+  var combined=((text||"")+" "+(note||"")).toLowerCase();
+  for(var i=0;i<CAT_KEYWORDS.length;i++){var rule=CAT_KEYWORDS[i];for(var j=0;j<rule.kw.length;j++){if(combined.includes(rule.kw[j]))return rule.cat;}}
+  return "Misc";
 }
 
-function renderSavingsProjection() {
-  const current = Number(document.getElementById('savCurrentAmt').value || 0);
-  const monthly = Number(document.getElementById('savMonthly').value || 0);
-  const el      = document.getElementById('savProjection');
-
-  el.innerHTML = SAV_MILESTONES.map((ms) => {
-    const months  = calcMonthsToTarget(current, monthly, ms.target);
-    const pct     = Math.min(100, Math.round((current / ms.target) * 100));
-    const reached = months === 0;
-    const impossible = !isFinite(months);
-
-    let etaText = reached ? 'Reached!' : impossible ? 'Set monthly saving' : `~${months} month${months !== 1 ? 's' : ''}`;
-    const etaCls = reached ? '' : 'future';
-
-    return `
-      <div class="sav-milestone">
-        <div class="sav-milestone-header">
-          <h3>${ms.label} — Rs ${formatInr(ms.target)}</h3>
-          <span class="sav-eta ${etaCls}">${etaText}</span>
-        </div>
-        <div class="sav-bar-track">
-          <div class="sav-bar-fill" style="width:${pct}%"></div>
-        </div>
-        <div class="sav-label">
-          <span>Rs ${formatInr(current)} saved</span>
-          <span>${pct}%</span>
-        </div>
-      </div>
-    `;
-  }).join('');
+function parseBankSms(txt){
+  var text=txt.trim(),result={amount:0,date:"",notes:"",paymentMode:"UPI",category:"Misc"};
+  var amtM=text.match(/(?:Rs\.?\s*|INR\s*)([\d,]+(?:\.\d{1,2})?)/i);
+  if(amtM) result.amount=parseFloat(amtM[1].replace(/,/g,""));
+  var dateM=text.match(/\bon\s+(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i)||text.match(/(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4})/);
+  if(dateM) result.date=parseLocalDate(dateM[1]);
+  if(!result.date) result.date=todayIso();
+  var infoM=text.match(/\bInfo[:\-\s]+([^\.\n\r]{2,50})/i);
+  if(infoM){result.notes=infoM[1].replace(/[\/\-]{2,}/g," ").trim();}
+  else{var upiM=text.match(/UPI[\/\-]\d+[\/\-]([^\/\-@\n\r]{2,40})/i);if(upiM&&!/^\d+$/.test(upiM[1].trim()))result.notes=upiM[1].trim();}
+  if(/\bUPI\b/i.test(text))result.paymentMode="UPI";
+  else if(/\bPOS\b|\bcard\b|\bATM\b/i.test(text))result.paymentMode="Card";
+  else result.paymentMode="Cash";
+  result.category=detectCategory(text,result.notes);
+  return result;
 }
 
-function calcEmi(principal, annualRate, months) {
-  if (annualRate === 0) return principal / months;
-  const r = annualRate / 100 / 12;
-  return principal * r * Math.pow(1 + r, months) / (Math.pow(1 + r, months) - 1);
-}
+/* BANK STATEMENT IMPORT */
+var BANK_FORMATS={
+  hdfc:{detect:function(h){return h.some(function(c){return /narration/i.test(c);})&&h.some(function(c){return /withdrawal/i.test(c);});},dateIdx:function(h){return h.findIndex(function(c){return /^date$/i.test(c.trim());});},narIdx:function(h){return h.findIndex(function(c){return /narration/i.test(c);});},debIdx:function(h){return h.findIndex(function(c){return /withdrawal/i.test(c);});}},
+  sbi:{detect:function(h){return h.some(function(c){return /txn date/i.test(c);});},dateIdx:function(h){return h.findIndex(function(c){return /txn date/i.test(c);});},narIdx:function(h){return h.findIndex(function(c){return /description/i.test(c);});},debIdx:function(h){return h.findIndex(function(c){return /debit/i.test(c)&&!/credit/i.test(c);});}},
+  axis:{detect:function(h){return h.some(function(c){return /particulars/i.test(c);}&&h.some(function(c){return /^dr$/i.test(c.trim());}));},dateIdx:function(h){return h.findIndex(function(c){return /tran date/i.test(c);});},narIdx:function(h){return h.findIndex(function(c){return /particulars/i.test(c);});},debIdx:function(h){return h.findIndex(function(c){return /^dr$/i.test(c.trim());});}},
+  icici:{detect:function(h){return h.some(function(c){return /transaction date/i.test(c);}&&h.some(function(c){return /debit amount/i.test(c);}));},dateIdx:function(h){return h.findIndex(function(c){return /transaction date/i.test(c);});},narIdx:function(h){return h.findIndex(function(c){return /description/i.test(c);});},debIdx:function(h){return h.findIndex(function(c){return /debit amount/i.test(c);});}},
+  kotak:{detect:function(h){return h.some(function(c){return /transaction remarks/i.test(c);});},dateIdx:function(h){return h.findIndex(function(c){return /transaction date/i.test(c);});},narIdx:function(h){return h.findIndex(function(c){return /transaction remarks/i.test(c);});},debIdx:function(h){return h.findIndex(function(c){return /debit amount/i.test(c);}); }}
+};
 
-function renderEmiCalcResult() {
-  const principal = Number(document.getElementById('calcPrincipal').value || 0);
-  const rate      = Number(document.getElementById('calcRate').value || 0);
-  const tenure    = Number(document.getElementById('calcTenure').value || 0);
-  const el        = document.getElementById('emiCalcResult');
-
-  if (!principal || !tenure) {
-    statusText.textContent = 'Enter loan amount and tenure';
-    return;
+function parseStatementCsv(rawText,bankHint,defaultCity){
+  var lines=rawText.trim().split(/\r?\n/),headerIdx=0;
+  for(var i=0;i<Math.min(10,lines.length);i++){if(lines[i].split(",").length>=3){headerIdx=i;break;}}
+  var headers=lines[headerIdx].split(",").map(function(h){return h.replace(/^"|"$/g,"").trim();});
+  var fmt=null;
+  if(bankHint!=="auto"&&BANK_FORMATS[bankHint]&&BANK_FORMATS[bankHint].detect(headers))fmt=BANK_FORMATS[bankHint];
+  else{var keys=Object.keys(BANK_FORMATS);for(var k=0;k<keys.length;k++){if(BANK_FORMATS[keys[k]].detect(headers)){fmt=BANK_FORMATS[keys[k]];break;}}}
+  if(!fmt)return{error:"Could not detect bank format."};
+  var di=fmt.dateIdx(headers),ni=fmt.narIdx(headers),dbi=fmt.debIdx(headers);
+  if(di<0||ni<0||dbi<0)return{error:"Required columns not found."};
+  var entries=[];
+  for(var r=headerIdx+1;r<lines.length;r++){
+    var line=lines[r].trim();if(!line)continue;
+    var cols=[],cur="",inQ=false;
+    for(var ci=0;ci<line.length+1;ci++){var ch=ci<line.length?line[ci]:","
+    if(ch==='"'){inQ=!inQ;}else if(ch===","&&!inQ){cols.push(cur.trim());cur="";}else cur+=ch;}
+    var amt=parseFloat((cols[dbi]||"").replace(/,/g,"").replace(/"/g,""))||0;
+    if(amt<=0)continue;
+    var date=parseLocalDate(cols[di]||"");if(!date)continue;
+    var nar=cols[ni]||"",noteM=nar.match(/UPI[\/\-]\d+[\/\-]([^\/\-@\n]{2,40})/i);
+    var note=(noteM&&!/^\d+$/.test(noteM[1].trim()))?noteM[1].trim():"";
+    entries.push({date:date,city:defaultCity,category:detectCategory(nar,note),amount:amt,payment_mode:"UPI",necessary_or_optional:"Necessary",trigger:"",notes:note||nar.slice(0,60),_nar:nar});
   }
-
-  const emi         = calcEmi(principal, rate, tenure);
-  const totalPay    = emi * tenure;
-  const totalInt    = totalPay - principal;
-
-  el.hidden = false;
-  el.innerHTML = `
-    <div class="emi-result-item">
-      <h3>Monthly EMI</h3>
-      <p>Rs ${formatInr(Math.round(emi))}</p>
-    </div>
-    <div class="emi-result-item">
-      <h3>Total Payable</h3>
-      <p>Rs ${formatInr(Math.round(totalPay))}</p>
-    </div>
-    <div class="emi-result-item">
-      <h3>Total Interest</h3>
-      <p>Rs ${formatInr(Math.round(totalInt))}</p>
-    </div>
-  `;
+  return{entries:entries};
 }
 
-function initFinancialTools() {
-  // Savings projection — auto-render and re-render on input change
-  renderSavingsProjection();
-  document.getElementById('savCurrentAmt').addEventListener('input', renderSavingsProjection);
-  document.getElementById('savMonthly').addEventListener('input', renderSavingsProjection);
+var bsPending=[];
 
-  // EMI Calculator
-  document.getElementById('calcEmiBtn').addEventListener('click', renderEmiCalcResult);
+function renderBsPreview(entries){
+  var allCats=Object.keys(CAT_ICON).filter(function(c,i,a){return a.indexOf(c)===i;}).sort();
+  ge("bsPreviewBody").innerHTML=entries.map(function(e,idx){
+    var opts=allCats.map(function(c){return "<option value='"+c+"'"+(c===e.category?" selected":"")+">"+c+"</option>";}).join("");
+    return "<tr><td>"+e.date+"</td><td title='"+e._nar+"'>"+(e.notes||e._nar.slice(0,40))+"</td><td>"+inr(e.amount)+"</td><td><select class='bs-cat-sel' data-idx='"+idx+"'>"+opts+"</select></td></tr>";
+  }).join("");
+  ge("bsPreviewBody").querySelectorAll(".bs-cat-sel").forEach(function(sel){sel.addEventListener("change",function(){bsPending[Number(sel.dataset.idx)].category=sel.value;});});
+  ge("bsPreviewCount").textContent=entries.length+" debit transactions found";
+  ge("bsPreviewWrap").hidden=false;
+}
 
-  // Allow Enter key on EMI calc inputs
-  ['calcPrincipal', 'calcRate', 'calcTenure'].forEach((id) => {
-    document.getElementById(id).addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') renderEmiCalcResult();
-    });
+function initBankImport(){
+  ge("bsFileInput").addEventListener("change",async function(e){
+    var file=e.target.files&&e.target.files[0];if(!file)return;
+    var text=await file.text(),res=parseStatementCsv(text,ge("bsBankSelect").value,ge("bsDefaultCity").value);
+    if(res.error){toast(res.error,4000);return;}
+    if(!res.entries.length){toast("No debit transactions found");return;}
+    bsPending=res.entries;renderBsPreview(res.entries);
+    toast("Found "+res.entries.length+" transactions — review and confirm");e.target.value="";
   });
+  ge("bsConfirmBtn").addEventListener("click",function(){
+    if(!bsPending.length)return;
+    var clean=bsPending.map(function(e){var c=Object.assign({},e);delete c._nar;return c;});
+    saveExpenses(loadExpenses().concat(clean));ge("bsPreviewWrap").hidden=true;bsPending=[];
+    toast("Imported "+clean.length+" transactions");renderHome();
+  });
+  ge("bsCancelBtn").addEventListener("click",function(){ge("bsPreviewWrap").hidden=true;bsPending=[];toast("Import cancelled");});
 }
 
+/* INIT */
+document.addEventListener("DOMContentLoaded",function(){
+  qa(".nav-btn").forEach(function(btn){btn.addEventListener("click",function(){navigateTo(btn.dataset.page);});});
+  ge("viewAllBtn").addEventListener("click",function(){navigateTo("insights");});
+  initAddPage();
+  initInsightsPage();
+  initLoansPage();
+  initMorePage();
+  initBankImport();
+  renderHome();
+  window.currentPage="home";
+});
